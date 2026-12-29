@@ -13,19 +13,22 @@ import (
 // against:
 //
 //   - the dev server at devUrl (mygo.config.ts) while `mygo dev` runs the app;
-//   - otherwise mygo://localhost/, which serves the frontendDist files that
-//     `mygo build` embeds into the app (see SetFrontend).
+//   - otherwise <frontendScheme>://localhost/ (mygo://localhost/ by default),
+//     which serves the frontendDist files that `mygo build` embeds into the
+//     app (see SetFrontend).
 //
-// The mygo scheme serves the frontend unless the app handles it itself with
-// protocol.Handle (package github.com/egoist/mygo/protocol).
-const frontendScheme = "mygo"
+// The frontend scheme serves the frontend unless the app handles it itself
+// with protocol.Handle (package github.com/egoist/mygo/protocol). It defaults
+// to "mygo" and is changed with SetFrontendScheme.
+var frontendScheme = "mygo"
 
 var frontend struct {
 	sync.Mutex
 	fsys fs.FS
 }
 
-// SetFrontend serves fsys as the app's frontend at mygo://localhost/. Paths
+// SetFrontend serves fsys as the app's frontend under the frontend scheme.
+// Paths
 // without a file extension that match no file serve index.html, for
 // client-side routing.
 //
@@ -36,6 +39,26 @@ func SetFrontend(fsys fs.FS) {
 	frontend.Lock()
 	frontend.fsys = fsys
 	frontend.Unlock()
+}
+
+// SetFrontendScheme sets the URL scheme the app's frontend is served under,
+// and therefore the origin of its pages. It defaults to "mygo". Call it
+// before creating windows, alongside SetFrontend. The scheme is lower-cased;
+// it must be a valid scheme name (letters, digits, '+', '-', '.') or pages
+// fail to load.
+func SetFrontendScheme(scheme string) {
+	frontendScheme = strings.ToLower(scheme)
+}
+
+// FrontendFS returns the frontend files set with SetFrontend, or nil when
+// none were set — e.g. while `mygo dev` serves them from the dev server. An
+// app that registers a handler for the frontend scheme (protocol.Handle) can
+// serve the files itself with protocol.FileServer(FrontendFS()).
+func FrontendFS() fs.FS {
+	frontend.Lock()
+	fsys := frontend.fsys
+	frontend.Unlock()
+	return fsys
 }
 
 // devURL returns the dev server `mygo dev` points the app at, or "".
